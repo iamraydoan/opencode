@@ -593,6 +593,7 @@ async function subscribePromise(
     await new Promise<void>((resolve, reject) => {
       socket.once("connect", resolve)
       socket.once("error", reject)
+      socket.once("close", () => reject(new Error("opencode-pty closed before connection")))
     })
     socket.write(
       encode({
@@ -689,11 +690,16 @@ async function subscribePromise(
 async function waitPromise(registration: Registration, id: number, signal: AbortSignal): Promise<Exited> {
   const socket = net.createConnection({ path: registration.socket })
   const abort = () => socket.destroy()
+  if (signal.aborted) {
+    socket.destroy()
+    throw new Error("opencode-pty wait interrupted")
+  }
   signal.addEventListener("abort", abort, { once: true })
   try {
     await new Promise<void>((resolve, reject) => {
       socket.once("connect", resolve)
       socket.once("error", reject)
+      socket.once("close", () => reject(new Error("opencode-pty closed before connection")))
     })
     socket.write(encode({ token: registration.token, request: { op: "wait", id } }))
     const frame = await decoder(socket).next()
